@@ -52,7 +52,81 @@ crZIP="chrome-mac"
 platform=Mac
 [ -f "$crdlJson" ] && AutoUpdatesDependencies=$(jq -r '.AutoUpdatesDependencies' "$crdlJson" 2>/dev/null) || AutoUpdatesDependencies=true
 
-pkgUpdate() {
+case "$(sw_vers --productVersion)" in
+  27.*) codename="GoldenGate" ;;
+  26.*) codename="Tahoe" ;;
+  15.*) codename="Sequoia" ;;
+  14.*) codename="Sonoma" ;;
+  13.*) codename="Ventura" ;;
+  12.*) codename="Monterey" ;;
+  11.*) codename="BigSur" ;;
+  10.15*) codename="Catalina" ;;
+  10.14*) codename="Mojave" ;;
+  10.13*) codename="HighSierra" ;;
+  10.12*) codename="Sierra" ;;
+  10.11*) codename="ElCapitan" ;;
+  10.10*) codename="Yosemite" ;;
+  10.9*) codename="Mavericks" ;;
+  10.8*) codename="MountainLion" ;;
+  10.7*) codename="Lion" ;;
+  10.6*) codename="SnowLeopard" ;;
+esac
+
+installPkg() {
+  fileName=$(basename $dlUrl)
+
+  echo -e "$running Downloading $fileName from $dlUrl.."
+  while true; do
+    curl -L --progress-bar -C - -o $HOME/Downloads/$fileName $dlUrl && break || sleep 5
+  done
+
+  echo -e "$running Installing $fileName package.."
+  sudo installer -pkg ~/Downloads/$fileName -target "/Volumes/Macintosh HD" -allowUntrusted &>/dev/null && { echo "success"; rm -f ~/Downloads/$fileName; } || echo "failure"
+}
+
+installPort() {
+  ghRespJson=$(curl -sL https://api.github.com/repos/macports/macports-base/releases/latest)
+  if jq --version &>/dev/null; then
+    dlUrl=$(jq -r --arg ew "-$codename.pkg" '.assets[] | select(.name | endswith($ew)) | .browser_download_url' <<< "$ghRespJson")
+  else
+    dlUrl=$(grep -o '"browser_download_url": *"[^"]*"' <<< "$ghRespJson" | sed 's/.*"\(https[^"]*\)"/\1/' | grep -- "-${codename}.pkg$")
+  fi
+  installPkg
+}
+
+installBrew() {
+  if [ $(uname -m) == "x86_64" ]; then
+    dlUrl="https://github.com/Homebrew/brew/releases/download/6.0.22/Homebrew.pkg"; installPkg
+  else
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  fi
+}
+
+portUpdate() {
+  if grep -q "^$1" <<< "$outdatedPorts"; then
+    echo -e "$running Upgrading $1 ports"
+    sudo port -N upgrade $1 &>/dev/null
+  fi
+}
+
+portInstall() {
+  if grep -q "$1" <<< "$installedPorts"; then
+    portUpdate "$1"
+  else
+    echo -e "$running Installing $1 ports.."
+    sudo port -N install $1 &>/dev/null
+  fi
+}
+
+portUninstall() {
+  installedPorts=$(port installed)
+  if grep -q "$1" <<< "$installedPorts"; then
+    echo -e "$running Uninstalling $1 ports.."
+    sudo port -N uninstall $1
+  fi
+}
+
+brewUpdate() {
   formulae=$1
   if echo "$outdatedFormulae" | grep -q "^$formulae" 2>/dev/null; then
     echo -e "$running Upgrading $formulae formulae.."
@@ -60,17 +134,17 @@ pkgUpdate() {
   fi
 }
 
-pkgInstall() {
+brewInstall() {
   formulae=$1
   if echo "$formulaeList" | grep -q "$formulae" 2>/dev/null; then
-    pkgUpdate "$formulae"
+    brewUpdate "$formulae"
   else
     echo -e "$running Installing $formulae formulae.."
     brew install "$formulae" > /dev/null 2>&1
   fi
 }
 
-pkgUninstall() {
+brewUninstall() {
   formulaeList=$(brew list 2>/dev/null)
   formulae=$1
   if echo "$formulaeList" | grep -q "$formulae" 2>/dev/null; then
@@ -79,18 +153,23 @@ pkgUninstall() {
   fi
 }
 
+pkgUninstall() { grep -qE '^ca-certificates$' <<< "$1" && brewUninstall "$1" || portUninstall "$1"; }
+
 dependencies() {
-  brew --version &>/dev/null && brew update &>/dev/null || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  formulaeList=$(brew list 2>/dev/null)
-  outdatedFormulae=$(brew outdated 2>/dev/null)
-  pkgInstall "bash"  # bash update
-  pkgInstall "grep"  # grep update
-  pkgInstall "curl"  # curl update
-  pkgInstall "aria2"  # aria2 install/update
-  pkgInstall "ca-certificates"  # ca-certificates update
-  pkgInstall "jq"  # jq install/update
-  pkgInstall "pv"  # pv install/update
-  pkgInstall "pup"  # pup install/update
+  port version &>/dev/null && sudo port selfupdate &>/dev/null || installPort
+  installedPorts=$(port installed 2>/dev/null); outdatedPorts=$(port outdated 2>/dev/null)
+  brew --version &>/dev/null && brew update &>/dev/null || installBrew
+  formulaeList=$(brew list 2>/dev/null); outdatedFormulae=$(brew outdated 2>/dev/null)
+
+  portInstall "bash"  # bash update
+  portInstall "grep"  # grep update
+  portInstall "curl"  # curl update
+  portInstall "aria2"  # aria2 install/update
+  brewInstall "ca-certificates"  # ca-certificates update
+  portInstall "jq"  # jq install/update
+  [ $(uname -m) == "x86_64" ] && portInstall "pv" || pkgInstall "pv"  # brew porvide newer version of pv than port
+  portInstall "pup"  # pup install/update
+  
   # https://github.com/aria2/aria2/issues/1920
   aria2Executing=$(aria2c -q -d "$HOME" -o aria2Executing --ca-certificate="/etc/ssl/cert.pem" --async-dns=true --async-dns-server="$googleIP" "https://one.one.one.one/")
   if echo "$aria2Executing" | grep -q "--async-dns=true" 2>/dev/null; then
