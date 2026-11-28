@@ -183,10 +183,8 @@ function crInstall {
         
         Write-Host "[+]" @Green "Chromium installed successfully!"
 
-        # Download and run extension script
-        Invoke-WebRequest -Uri "https://raw.githubusercontent.com/arghya339/crdl/main/Extensions/pwsh/top-50.sh" -OutFile "$env:USERPROFILE\top-50.ps1" -UseBasicParsing
-        & "$env:USERPROFILE\top-50.ps1"
-        Remove-Item -Path "$env:USERPROFILE\top-50.ps1" -Force -ErrorAction SilentlyContinue  # Removing
+        # Run extension script
+        iex (iwr 'https://raw.githubusercontent.com/arghya339/crdl/refs/heads/main/Extensions/extensions.ps1' -UseBasicParsing).Content
     }
 
     # Create shortcut

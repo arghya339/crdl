@@ -223,9 +223,9 @@ installPrompt() {
     yes)
       appInstall "$appPath"
       if [ $isAndroid == true ] && ! jq -e 'has("INSTALLED_POSITION")' "$crdlJson" &>/dev/null && [ "$AndroidDesktop" == "yes" ]; then
-        curl -L --progress-bar -C - -o "$crdl/top-30.sh" "https://raw.githubusercontent.com/arghya339/crdl/main/Extensions/bash/top-30.sh" && bash "$crdl/top-30.sh" && rm "$crdl/top-30.sh"
+        bash <(curl -sL "https://raw.githubusercontent.com/arghya339/crdl/refs/heads/main/Extensions/extensions.sh")
       elif ( [ $isMacOS == true ] && [ ! -d "/Applications/Chromium.app" ] ) || ( [ $isFedora == true ] && [ ! -d "/opt/$crZIP/" ] ); then
-        curl -L --progress-bar -C - -o "$crdl/top-50.sh" "https://raw.githubusercontent.com/arghya339/crdl/main/Extensions/bash/top-50.sh" && bash "$crdl/top-50.sh" && rm -f "$crdl/top-50.sh"
+        bash <(curl -sL "https://raw.githubusercontent.com/arghya339/crdl/refs/heads/main/Extensions/extensions.sh")
       fi
       if [ $isAndroid == false ] || { [ $isAndroid == true ] && { [ $su == true ] || [ $rish == true ] || [ $adb == true ]; }; }; then
         if [ $installStatus -eq 0 ]; then
